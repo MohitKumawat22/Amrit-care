@@ -1,0 +1,36 @@
+# Auto-deploy to the AWS server on every push to main (replaces Vercel's git deploys).
+# Optional: does nothing until these repo secrets are set
+#   AWS_HOST     – server Elastic IP or hostname
+#   AWS_SSH_USER – usually "ubuntu"
+#   AWS_SSH_KEY  – private key (.pem contents) for that user
+name: Deploy to AWS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ secrets.AWS_HOST }}
+          SSH_USER: ${{ secrets.AWS_SSH_USER }}
+          SSH_KEY: ${{ secrets.AWS_SSH_KEY }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$SSH_KEY" ]; then
+            echo "AWS_HOST / AWS_SSH_KEY not set — skipping deploy."
+            exit 0
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new \
+            "${SSH_USER:-ubuntu}@$HOST" 'cd ~/amrit-care && ./deploy/update.sh'
